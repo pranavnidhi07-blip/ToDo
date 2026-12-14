@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import type { DisplayMode, VisualProfile } from "@/types/domain";
+import type { DisplayMode } from "@/types/domain";
 
 const CORE_NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -52,7 +52,6 @@ const CORE_NAV_ITEMS = [
 export function AppShell({
   children,
   initialMode,
-  initialProfile,
   displayName,
   isAdmin = false,
   reducedMotion = false,
@@ -61,7 +60,6 @@ export function AppShell({
 }: {
   children: React.ReactNode;
   initialMode: DisplayMode;
-  initialProfile: VisualProfile;
   displayName: string;
   isAdmin?: boolean;
   reducedMotion?: boolean;
@@ -89,7 +87,6 @@ export function AppShell({
 
   useEffect(() => {
     document.documentElement.setAttribute("data-mode", mode);
-    document.documentElement.setAttribute("data-profile", initialProfile);
     document.documentElement.setAttribute("data-reduced-motion", String(reducedMotion));
     document.documentElement.setAttribute("data-high-contrast", String(highContrast));
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
@@ -97,7 +94,7 @@ export function AppShell({
         // SW registration failure should never block core app rendering
       });
     }
-  }, [mode, initialProfile, reducedMotion, highContrast]);
+  }, [mode, reducedMotion, highContrast]);
 
   useEffect(() => {
     setTodayLabel(

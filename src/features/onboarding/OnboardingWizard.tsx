@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -14,10 +15,11 @@ import {
   Sparkles,
   Sun,
 } from "lucide-react";
+import { ClockTimePicker } from "@/components/ui/DateTimePicker";
 import { AnimatedProgressBar } from "@/components/ui/StateViews";
-import type { DisplayMode, VisualProfile } from "@/types/domain";
+import type { DisplayMode } from "@/types/domain";
 
-const TOTAL_STEPS = 8;
+const TOTAL_STEPS = 7;
 
 const INTEREST_OPTIONS = [
   "Coding & DSA",
@@ -47,7 +49,6 @@ export function OnboardingWizard({
   initialTimezone,
   initialWeekStartsOn,
   initialMode,
-  initialProfile,
   initialStep,
   initialDraft,
 }: {
@@ -55,7 +56,6 @@ export function OnboardingWizard({
   initialTimezone: string;
   initialWeekStartsOn: number;
   initialMode: DisplayMode;
-  initialProfile: VisualProfile;
   initialStep: number;
   initialDraft: Record<string, unknown>;
 }) {
@@ -63,10 +63,9 @@ export function OnboardingWizard({
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [timezone, setTimezone] = useState(initialTimezone || "UTC");
   const [weekStartsOn, setWeekStartsOn] = useState(initialWeekStartsOn);
-  const [visualProfile, setVisualProfile] = useState<VisualProfile>(initialProfile);
   const [displayMode, setDisplayMode] = useState<DisplayMode>(initialMode);
 
-  // Step 4: Academic details
+  // Step 3: Academic details
   const [subjectName, setSubjectName] = useState(
     (initialDraft.subjectName as string | undefined) ?? ""
   );
@@ -74,7 +73,7 @@ export function OnboardingWizard({
     Number(initialDraft.moduleCount ?? 5)
   );
 
-  // Step 5: Fixed commitments & sleep window
+  // Step 4: Fixed commitments & sleep window
   const [sleepStart, setSleepStart] = useState(
     (initialDraft.sleepStart as string | undefined) ?? "23:00"
   );
@@ -85,12 +84,12 @@ export function OnboardingWizard({
     Number(initialDraft.breakMinutes ?? 10)
   );
 
-  // Step 6: Personal interests
+  // Step 5: Personal interests
   const [interests, setInterests] = useState<string[]>(
     Array.isArray(initialDraft.interests) ? (initialDraft.interests as string[]) : []
   );
 
-  // Step 7: Notification defaults
+  // Step 6: Notification defaults
   const [notifAcademic, setNotifAcademic] = useState(true);
   const [notifGeneral, setNotifGeneral] = useState(true);
   const [notifExams, setNotifExams] = useState(true);
@@ -111,8 +110,7 @@ export function OnboardingWizard({
 
   useEffect(() => {
     document.documentElement.setAttribute("data-mode", displayMode);
-    document.documentElement.setAttribute("data-profile", visualProfile);
-  }, [displayMode, visualProfile]);
+  }, [displayMode]);
 
   async function persistProgress(nextStep: number, complete = false) {
     setSaving(true);
@@ -126,7 +124,6 @@ export function OnboardingWizard({
           timezone,
           week_starts_on: weekStartsOn,
           display_mode: displayMode,
-          visual_profile: visualProfile,
           onboarding_step: nextStep,
           onboarding_draft: {
             subjectName,
@@ -200,7 +197,7 @@ export function OnboardingWizard({
 
   return (
     <div className="max-w-2xl mx-auto py-4 space-y-6">
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 shadow-sm space-y-6">
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8 premium-card space-y-6">
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--accent-primary)]">
             <span className="inline-flex items-center gap-1.5 uppercase tracking-wider">
@@ -222,7 +219,14 @@ export function OnboardingWizard({
 
         {step === 1 && (
           <div className="space-y-4">
-            <img src="/illustrations/routine.svg" alt="" className="h-16 w-16" aria-hidden="true" />
+            <Image
+              src="/illustrations/routine.svg"
+              alt=""
+              width={64}
+              height={64}
+              className="h-16 w-16"
+              aria-hidden="true"
+            />
             <h1 className="text-2xl font-bold tracking-tight">Welcome to ToDo</h1>
             <p className="text-sm text-[var(--text-muted)]">
               Let&apos;s tailor your productivity workspace in under a minute. Your progress is saved
@@ -279,72 +283,40 @@ export function OnboardingWizard({
 
         {step === 2 && (
           <div className="space-y-4">
-            <h1 className="text-2xl font-bold tracking-tight">Choose a visual profile</h1>
-            <p className="text-sm text-[var(--text-muted)]">
-              This is purely an aesthetic styling choice—independent of gender, permissions, or features.
-            </p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {(
-                [
-                  { id: "neutral", label: "Neutral", desc: "Balanced indigo & teal palette" },
-                  { id: "feminine", label: "Feminine-inspired", desc: "Warm violet & rose highlights" },
-                  { id: "masculine", label: "Masculine-inspired", desc: "Crisp sky & deep slate tones" },
-                ] as const
-              ).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setVisualProfile(p.id)}
-                  className={`text-left rounded-2xl border p-4 space-y-1 transition min-h-[44px] ${
-                    visualProfile === p.id
-                      ? "border-[var(--accent-primary)] bg-[var(--bg-elevated)] ring-2 ring-[var(--accent-primary)]"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-                  }`}
-                >
-                  <p className="font-semibold text-sm">{p.label}</p>
-                  <p className="text-xs text-[var(--text-muted)]">{p.desc}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div className="space-y-4">
             <h1 className="text-2xl font-bold tracking-tight">Choose Day Mode or Night Mode</h1>
             <p className="text-sm text-[var(--text-muted)]">
-              Try switching below—ToDo updates instantly without refreshing.
+              Switch anytime from the top bar or Settings—ToDo updates instantly without refreshing.
             </p>
             <div className="grid grid-cols-2 gap-4">
               <button
                 type="button"
                 onClick={() => setDisplayMode("day")}
-                className={`rounded-2xl border p-5 flex flex-col items-center gap-2 transition ${
+                className={`rounded-2xl border p-6 flex flex-col items-center gap-2.5 transition ${
                   displayMode === "day"
                     ? "border-[var(--accent-primary)] bg-[var(--bg-elevated)] ring-2 ring-[var(--accent-primary)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
                 }`}
               >
-                <Sun className="h-6 w-6 text-amber-500" />
+                <Sun className="h-7 w-7 text-amber-500" />
                 <span className="font-semibold text-sm">Day Mode</span>
               </button>
               <button
                 type="button"
                 onClick={() => setDisplayMode("night")}
-                className={`rounded-2xl border p-5 flex flex-col items-center gap-2 transition ${
+                className={`rounded-2xl border p-6 flex flex-col items-center gap-2.5 transition ${
                   displayMode === "night"
                     ? "border-[var(--accent-primary)] bg-[var(--bg-elevated)] ring-2 ring-[var(--accent-primary)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
                 }`}
               >
-                <Moon className="h-6 w-6 text-indigo-400" />
+                <Moon className="h-7 w-7 text-indigo-400" />
                 <span className="font-semibold text-sm">Night Mode</span>
               </button>
             </div>
           </div>
         )}
 
-        {step === 4 && (
+        {step === 3 && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-[var(--academic-fg)]">
               <GraduationCap className="h-6 w-6" />
@@ -382,7 +354,7 @@ export function OnboardingWizard({
           </div>
         )}
 
-        {step === 5 && (
+        {step === 4 && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-[var(--accent-primary)]">
               <CalendarClock className="h-6 w-6" />
@@ -392,30 +364,16 @@ export function OnboardingWizard({
               ToDo protects your sleep window and inserts breaks so smart scheduling stays realistic.
             </p>
             <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label htmlFor="onb-sleep-start" className="block text-xs font-medium mb-1">
-                  Sleep starts
-                </label>
-                <input
-                  id="onb-sleep-start"
-                  type="time"
-                  value={sleepStart}
-                  onChange={(e) => setSleepStart(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
-                />
-              </div>
-              <div>
-                <label htmlFor="onb-sleep-end" className="block text-xs font-medium mb-1">
-                  Wake-up time
-                </label>
-                <input
-                  id="onb-sleep-end"
-                  type="time"
-                  value={sleepEnd}
-                  onChange={(e) => setSleepEnd(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
-                />
-              </div>
+              <ClockTimePicker
+                label="Sleep starts"
+                value={sleepStart}
+                onChange={setSleepStart}
+              />
+              <ClockTimePicker
+                label="Wake-up time"
+                value={sleepEnd}
+                onChange={setSleepEnd}
+              />
               <div>
                 <label htmlFor="onb-break" className="block text-xs font-medium mb-1">
                   Break buffer (min)
@@ -427,14 +385,14 @@ export function OnboardingWizard({
                   max={60}
                   value={breakMinutes}
                   onChange={(e) => setBreakMinutes(Number(e.target.value))}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[42px]"
                 />
               </div>
             </div>
           </div>
         )}
 
-        {step === 6 && (
+        {step === 5 && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-[var(--general-fg)]">
               <Compass className="h-6 w-6" />
@@ -469,7 +427,7 @@ export function OnboardingWizard({
           </div>
         )}
 
-        {step === 7 && (
+        {step === 6 && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-[var(--accent-primary)]">
               <Bell className="h-6 w-6" />
@@ -510,7 +468,7 @@ export function OnboardingWizard({
           </div>
         )}
 
-        {step === 8 && (
+        {step === 7 && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-[var(--success-fg)]">
               <CheckCircle2 className="h-6 w-6" />
@@ -521,8 +479,7 @@ export function OnboardingWizard({
                 <strong>Greeting:</strong> Hello{displayName ? `, ${displayName}` : ""}! ({timezone})
               </p>
               <p>
-                <strong>Appearance:</strong> <span className="capitalize">{displayMode}</span> mode ·{" "}
-                <span className="capitalize">{visualProfile}</span> visual profile
+                <strong>Appearance:</strong> <span className="capitalize">{displayMode}</span> mode
               </p>
               <p>
                 <strong>Sleep &amp; Breaks:</strong> {sleepStart} – {sleepEnd} · {breakMinutes} min breaks

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Clock, Edit3, GripVertical, Loader2, Plus, Trash2 } from "lucide-react";
+import { CalendarDatePicker, DateTimePicker } from "@/components/ui/DateTimePicker";
 import { DomainBadge } from "@/components/ui/DomainBadges";
 import { EmptyState } from "@/components/ui/StateViews";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -307,31 +308,18 @@ export function ScheduleWorkspace({
               </select>
             </div>
 
-            <div>
-              <label htmlFor="sch-start" className="block text-sm font-medium mb-1">
-                Starts at
-              </label>
-              <input
-                id="sch-start"
-                type="datetime-local"
-                required
+            <div className="sm:col-span-2 grid gap-4 sm:grid-cols-2">
+              <DateTimePicker
+                label="Starts at"
                 value={startsAtLocal}
-                onChange={(e) => setStartsAtLocal(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="sch-end" className="block text-sm font-medium mb-1">
-                Ends at
-              </label>
-              <input
-                id="sch-end"
-                type="datetime-local"
+                onChange={setStartsAtLocal}
                 required
+              />
+              <DateTimePicker
+                label="Ends at"
                 value={endsAtLocal}
-                onChange={(e) => setEndsAtLocal(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
+                onChange={setEndsAtLocal}
+                required
               />
             </div>
 
@@ -383,12 +371,13 @@ export function ScheduleWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            aria-label="Reference date"
-            type="date"
+          <CalendarDatePicker
             value={anchorDate}
-            onChange={(e) => setAnchorDate(e.target.value)}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm min-h-[44px]"
+            onChange={(d) => {
+              if (/^\d{4}-\d{2}-\d{2}$/.test(d)) setAnchorDate(d);
+              else setAnchorDate(d);
+            }}
+            className="w-48"
           />
           <select
             aria-label="Filter schedule by domain"
@@ -553,30 +542,18 @@ export function ScheduleWorkspace({
             )}
 
             <div className="space-y-3">
-              <div>
-                <label htmlFor="edit-start" className="block text-xs font-medium mb-1">
-                  Session start
-                </label>
-                <input
-                  id="edit-start"
-                  type="datetime-local"
-                  value={editStart}
-                  onChange={(e) => setEditStart(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
-                />
-              </div>
-              <div>
-                <label htmlFor="edit-end" className="block text-xs font-medium mb-1">
-                  Session end
-                </label>
-                <input
-                  id="edit-end"
-                  type="datetime-local"
-                  value={editEnd}
-                  onChange={(e) => setEditEnd(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
-                />
-              </div>
+              <DateTimePicker
+                label="Session start"
+                value={editStart}
+                onChange={setEditStart}
+                required
+              />
+              <DateTimePicker
+                label="Session end"
+                value={editEnd}
+                onChange={setEditEnd}
+                required
+              />
 
               {selectedEntry.task_id && (
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2">
@@ -593,12 +570,10 @@ export function ScheduleWorkspace({
                     </span>
                   </label>
                   {alsoUpdateDueAt && (
-                    <input
-                      aria-label="New task due date"
-                      type="datetime-local"
+                    <DateTimePicker
+                      label="New task due date"
                       value={editDueAt}
-                      onChange={(e) => setEditDueAt(e.target.value)}
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
+                      onChange={setEditDueAt}
                     />
                   )}
                 </div>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, GraduationCap, Plus, Trash2 } from "lucide-react";
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { AnimatedProgressBar, EmptyState } from "@/components/ui/StateViews";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { SubjectRecord } from "@/types/domain";
@@ -196,16 +197,11 @@ export function AcademicWorkspace({
               className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
             />
           </div>
-          <div>
-            <label htmlFor="subj-exam" className="block text-xs font-medium mb-1">
-              Exam Date (optional)
-            </label>
-            <input
-              id="subj-exam"
-              type="datetime-local"
+          <div className="sm:col-span-2">
+            <DateTimePicker
+              label="Exam Date & Time (optional)"
               value={examDate}
-              onChange={(e) => setExamDate(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
+              onChange={setExamDate}
             />
           </div>
           <div className="flex gap-2">

@@ -191,32 +191,61 @@ export default function RegisterPage() {
           </div>
 
           <fieldset>
-            <legend className="block text-sm font-medium mb-1.5">Gender</legend>
-            <div className="grid grid-cols-2 gap-3">
+            <legend className="block text-sm font-medium mb-2">Select Gender</legend>
+            <div className="grid grid-cols-2 gap-3.5">
               {(
                 [
-                  { id: "male", label: "Male" },
-                  { id: "female", label: "Female" },
+                  {
+                    id: "male",
+                    label: "Male",
+                    sub: "Personal profile",
+                    badgeBg: "from-sky-500 to-indigo-600",
+                    ring: "border-sky-500 bg-sky-500/10 ring-2 ring-sky-500/40",
+                    symbol: "♂",
+                  },
+                  {
+                    id: "female",
+                    label: "Female",
+                    sub: "Personal profile",
+                    badgeBg: "from-rose-500 to-purple-600",
+                    ring: "border-rose-500 bg-rose-500/10 ring-2 ring-rose-500/40",
+                    symbol: "♀",
+                  },
                 ] as const
-              ).map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  aria-pressed={gender === option.id}
-                  onClick={() => setGender(option.id)}
-                  className={`rounded-xl border px-4 py-2.5 text-sm font-semibold min-h-[44px] transition ${
-                    gender === option.id
-                      ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-contrast)] shadow-xs"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
+              ).map((option) => {
+                const selected = gender === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setGender(option.id)}
+                    className={`group relative flex items-center gap-3 rounded-2xl border p-3.5 text-left transition duration-200 hover:-translate-y-0.5 active:scale-[0.98] min-h-[64px] ${
+                      selected
+                        ? `${option.ring} shadow-sm`
+                        : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${option.badgeBg} text-white text-lg font-bold shadow-xs transition-transform group-hover:scale-105`}
+                    >
+                      {option.symbol}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm">{option.label}</p>
+                      <p className="text-[11px] text-[var(--text-muted)]">{option.sub}</p>
+                    </div>
+                    {selected && (
+                      <CheckCircle2
+                        className="h-4 w-4 text-[var(--accent-primary)] absolute top-2.5 right-2.5"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </div>
-            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-              Saved on your profile; visual style profiles remain an independent choice during onboarding.
-            </p>
           </fieldset>
 
           <button

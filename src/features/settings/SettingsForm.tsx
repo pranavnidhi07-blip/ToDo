@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, KeyRound, Loader2, Save, Trash2 } from "lucide-react";
+import { ClockTimePicker } from "@/components/ui/DateTimePicker";
 import { useToast } from "@/components/ui/ToastProvider";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import type { DisplayMode, Gender, Profile, UserPreferences, VisualProfile } from "@/types/domain";
+import type { DisplayMode, Gender, Profile, UserPreferences } from "@/types/domain";
 
 const RETENTION_CHOICES = [
   { value: "never", label: "Never (keep forever)" },
@@ -35,12 +36,9 @@ export function SettingsForm({
   const [newPassword, setNewPassword] = useState("");
   const [updatingPassword, setUpdatingPassword] = useState(false);
 
-  // Appearance & Accessibility
+  // Appearance & Accessibility (Day / Night mode only)
   const [displayMode, setDisplayMode] = useState<DisplayMode>(
     preferences?.display_mode ?? "day"
-  );
-  const [visualProfile, setVisualProfile] = useState<VisualProfile>(
-    preferences?.visual_profile ?? "neutral"
   );
   const [reducedMotion, setReducedMotion] = useState(
     preferences?.accessibility_settings?.reduced_motion ?? false
@@ -93,15 +91,10 @@ export function SettingsForm({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Live instant theme preview without page refresh (Sec 2.1)
+  // Live instant Day/Night switch without page refresh
   function handleDisplayModeChange(next: DisplayMode) {
     setDisplayMode(next);
     document.documentElement.setAttribute("data-mode", next);
-  }
-
-  function handleVisualProfileChange(next: VisualProfile) {
-    setVisualProfile(next);
-    document.documentElement.setAttribute("data-profile", next);
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -119,7 +112,6 @@ export function SettingsForm({
           timezone,
           week_starts_on: weekStartsOn,
           display_mode: displayMode,
-          visual_profile: visualProfile,
           accessibility_settings: {
             reduced_motion: reducedMotion,
             high_contrast: highContrast,
@@ -149,7 +141,6 @@ export function SettingsForm({
         return;
       }
       document.documentElement.setAttribute("data-mode", displayMode);
-      document.documentElement.setAttribute("data-profile", visualProfile);
       document.documentElement.setAttribute("data-reduced-motion", String(reducedMotion));
       document.documentElement.setAttribute("data-high-contrast", String(highContrast));
       setStatusMsg("All preferences saved and synced.");
@@ -330,39 +321,29 @@ export function SettingsForm({
           </div>
         </section>
 
-        {/* 2. Appearance */}
+        {/* 2. Appearance (Day / Night Mode Only) */}
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4">
           <h2 className="text-lg font-semibold">Appearance</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="set-mode" className="block text-sm font-medium mb-1">
-                Display mode
-              </label>
-              <select
-                id="set-mode"
-                value={displayMode}
-                onChange={(e) => handleDisplayModeChange(e.target.value as DisplayMode)}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
+          <div className="grid grid-cols-2 gap-3 max-w-sm">
+            {(
+              [
+                { id: "day", label: "Day Mode" },
+                { id: "night", label: "Night Mode" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleDisplayModeChange(opt.id)}
+                className={`rounded-xl border px-4 py-2.5 text-sm font-semibold min-h-[44px] transition ${
+                  displayMode === opt.id
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-contrast)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
+                }`}
               >
-                <option value="day">Day Mode</option>
-                <option value="night">Night Mode</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="set-profile" className="block text-sm font-medium mb-1">
-                Visual profile
-              </label>
-              <select
-                id="set-profile"
-                value={visualProfile}
-                onChange={(e) => handleVisualProfileChange(e.target.value as VisualProfile)}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
-              >
-                <option value="neutral">Neutral / Default</option>
-                <option value="feminine">Feminine-inspired</option>
-                <option value="masculine">Masculine-inspired</option>
-              </select>
-            </div>
+                {opt.label}
+              </button>
+            ))}
           </div>
         </section>
 
@@ -398,30 +379,18 @@ export function SettingsForm({
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
               />
             </div>
-            <div>
-              <label htmlFor="set-sleep-start" className="block text-xs font-medium mb-1">
-                Protected sleep starts
-              </label>
-              <input
-                id="set-sleep-start"
-                type="time"
-                value={sleepStart}
-                onChange={(e) => setSleepStart(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
-              />
-            </div>
-            <div>
-              <label htmlFor="set-sleep-end" className="block text-xs font-medium mb-1">
-                Wake-up time
-              </label>
-              <input
-                id="set-sleep-end"
-                type="time"
-                value={sleepEnd}
-                onChange={(e) => setSleepEnd(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
-              />
-            </div>
+            <ClockTimePicker
+              id="set-sleep-start"
+              label="Protected sleep starts"
+              value={sleepStart}
+              onChange={setSleepStart}
+            />
+            <ClockTimePicker
+              id="set-sleep-end"
+              label="Wake-up time"
+              value={sleepEnd}
+              onChange={setSleepEnd}
+            />
             <div>
               <label htmlFor="set-break" className="block text-xs font-medium mb-1">
                 Break buffer between sessions (min)

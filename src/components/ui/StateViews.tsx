@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 
@@ -40,12 +41,13 @@ export function EmptyState({
 }) {
   return (
     <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 sm:p-10 text-center space-y-4">
-      <img
+      <Image
         src={illustration}
         alt=""
         aria-hidden="true"
+        width={64}
+        height={64}
         className="h-16 w-16 mx-auto"
-        loading="lazy"
       />
       <div className="space-y-1 max-w-md mx-auto">
         <p className="font-bold text-base">{title}</p>

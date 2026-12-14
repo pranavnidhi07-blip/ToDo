@@ -20,7 +20,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-mode="day" data-profile="neutral">
+    <html lang="en" data-mode="day">
       <body className="antialiased selection:bg-indigo-500/20">{children}</body>
     </html>
   );

@@ -2,20 +2,37 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpenCheck, Check, Loader2, Sparkles } from "lucide-react";
+import { BookOpenCheck, Calendar, Check, Loader2, Sparkles } from "lucide-react";
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
+import { useToast } from "@/components/ui/ToastProvider";
 import type { ExamPlanDraftResult } from "@/lib/scheduling/exam-planner";
 import type { SubjectRecord } from "@/types/domain";
 
+function toLocalInput(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
 export function ExamPlannerWorkspace({
-  subjects,
+  subjects: initialSubjects,
 }: {
   subjects: SubjectRecord[];
 }) {
   const router = useRouter();
-  const examSubjects = subjects.filter((s) => Boolean(s.exam_at));
+  const { showToast } = useToast();
+  const [subjects, setSubjects] = useState<SubjectRecord[]>(initialSubjects);
   const [selectedSubjectId, setSelectedSubjectId] = useState(
-    examSubjects[0]?.id ?? ""
+    initialSubjects.find((s) => Boolean(s.exam_at))?.id ?? initialSubjects[0]?.id ?? ""
   );
+  const selectedSubject = subjects.find((s) => s.id === selectedSubjectId);
+  const [examDateLocal, setExamDateLocal] = useState(() =>
+    toLocalInput(selectedSubject?.exam_at ?? null)
+  );
+  const [savingExamDate, setSavingExamDate] = useState(false);
   const [bufferDays, setBufferDays] = useState(1);
   const [noStudyOnExamDay, setNoStudyOnExamDay] = useState(true);
   const [allowExamDayReview, setAllowExamDayReview] = useState(false);
@@ -28,6 +45,31 @@ export function ExamPlannerWorkspace({
   const [draft, setDraft] = useState<ExamPlanDraftResult | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  async function saveExamDate() {
+    if (!selectedSubjectId) return;
+    setSavingExamDate(true);
+    setErrorMsg(null);
+    try {
+      const nextIso = examDateLocal ? new Date(examDateLocal).toISOString() : null;
+      const res = await fetch("/api/academic/subjects", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: selectedSubjectId, exam_at: nextIso }),
+      });
+      if (!res.ok) {
+        setErrorMsg("Could not save exam date.");
+        return;
+      }
+      setSubjects((prev) =>
+        prev.map((s) => (s.id === selectedSubjectId ? { ...s, exam_at: nextIso } : s))
+      );
+      showToast({ message: "Exam date & time saved." });
+      router.refresh();
+    } finally {
+      setSavingExamDate(false);
+    }
+  }
 
   async function generateDraft() {
     if (!selectedSubjectId) return;
@@ -118,33 +160,62 @@ export function ExamPlannerWorkspace({
         </div>
       )}
 
-      {examSubjects.length === 0 ? (
+      {subjects.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-10 text-center space-y-2">
-          <p className="font-semibold">No subjects with exam dates yet</p>
+          <p className="font-semibold">No subjects added yet</p>
           <p className="text-sm text-[var(--text-muted)]">
-            Add a subject with an exam date in the Academic workspace first to generate an exam plan.
+            Add a subject in the Academic workspace first to set its exam date and generate a study plan.
           </p>
         </div>
       ) : (
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2 items-end">
             <div>
               <label htmlFor="ex-subj" className="block text-xs font-medium mb-1">
-                Primary Exam Subject
+                Exam Subject
               </label>
               <select
                 id="ex-subj"
                 value={selectedSubjectId}
-                onChange={(e) => setSelectedSubjectId(e.target.value)}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedSubjectId(id);
+                  const found = subjects.find((s) => s.id === id);
+                  setExamDateLocal(toLocalInput(found?.exam_at ?? null));
+                }}
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm min-h-[44px]"
               >
-                {examSubjects.map((s) => (
+                {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({new Date(s.exam_at!).toLocaleDateString()})
+                    {s.name}{" "}
+                    {s.exam_at
+                      ? `(${new Date(s.exam_at).toLocaleDateString()})`
+                      : "(No exam date set)"}
                   </option>
                 ))}
               </select>
             </div>
+
+            <div className="flex flex-wrap sm:flex-nowrap items-end gap-2">
+              <DateTimePicker
+                label="Exam Date & Time"
+                value={examDateLocal}
+                onChange={setExamDateLocal}
+                className="flex-1"
+              />
+              <button
+                type="button"
+                disabled={savingExamDate}
+                onClick={saveExamDate}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--bg-elevated)] min-h-[42px]"
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                <span>{savingExamDate ? "Saving..." : "Set Date"}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="ex-buf" className="block text-xs font-medium mb-1">
                 Revision-Only Buffer (days)

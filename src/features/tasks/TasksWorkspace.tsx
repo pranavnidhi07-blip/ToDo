@@ -14,6 +14,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { DomainBadge, PriorityBadge, StatusBadge } from "@/components/ui/DomainBadges";
 import { EmptyState } from "@/components/ui/StateViews";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -457,16 +458,11 @@ export function TasksWorkspace({
                 />
               </div>
 
-              <div>
-                <label htmlFor="task-due" className="block text-sm font-medium mb-1">
-                  Due date &amp; time (optional)
-                </label>
-                <input
-                  id="task-due"
-                  type="datetime-local"
+              <div className="sm:col-span-2">
+                <DateTimePicker
+                  label="Due date & time (optional — calendar, clock or manual)"
                   value={dueAtLocal}
-                  onChange={(e) => setDueAtLocal(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
+                  onChange={setDueAtLocal}
                 />
               </div>
 
@@ -512,32 +508,18 @@ export function TasksWorkspace({
 
               {scheduleEnabled && (
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="sched-start" className="block text-xs font-medium mb-1">
-                      Session start
-                    </label>
-                    <input
-                      id="sched-start"
-                      type="datetime-local"
-                      required={scheduleEnabled}
-                      value={startsAtLocal}
-                      onChange={(e) => setStartsAtLocal(e.target.value)}
-                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm min-h-[44px]"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="sched-end" className="block text-xs font-medium mb-1">
-                      Session end
-                    </label>
-                    <input
-                      id="sched-end"
-                      type="datetime-local"
-                      required={scheduleEnabled}
-                      value={endsAtLocal}
-                      onChange={(e) => setEndsAtLocal(e.target.value)}
-                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm min-h-[44px]"
-                    />
-                  </div>
+                  <DateTimePicker
+                    label="Session start"
+                    value={startsAtLocal}
+                    onChange={setStartsAtLocal}
+                    required={scheduleEnabled}
+                  />
+                  <DateTimePicker
+                    label="Session end"
+                    value={endsAtLocal}
+                    onChange={setEndsAtLocal}
+                    required={scheduleEnabled}
+                  />
                 </div>
               )}
             </div>
@@ -781,7 +763,7 @@ export function TasksWorkspace({
                 className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3">
               <div>
                 <label htmlFor="qe-prio" className="block text-xs font-medium mb-1">
                   Priority
@@ -797,18 +779,11 @@ export function TasksWorkspace({
                   <option value="low">Low</option>
                 </select>
               </div>
-              <div>
-                <label htmlFor="qe-due" className="block text-xs font-medium mb-1">
-                  Due Date
-                </label>
-                <input
-                  id="qe-due"
-                  type="datetime-local"
-                  value={editDueLocal}
-                  onChange={(e) => setEditDueLocal(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
-                />
-              </div>
+              <DateTimePicker
+                label="Due Date & Time"
+                value={editDueLocal}
+                onChange={setEditDueLocal}
+              />
             </div>
             <div className="flex justify-end gap-2">
               <button

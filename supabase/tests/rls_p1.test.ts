@@ -58,13 +58,21 @@ describe.skipIf(!hasCloudCreds)("P1 Supabase Cloud RLS Allow/Deny Suite (AC-01 &
     if (userBId) await adminClient.auth.admin.deleteUser(userBId);
   });
 
-  it("isolates profiles and user_preferences between User A and User B", async () => {
+  it("isolates profiles (including gender & onboarding_step) and user_preferences between User A and User B", async () => {
+    const { error: updateOwnErr } = await userAClient
+      .from("profiles")
+      .update({ gender: "male", onboarding_step: 4 })
+      .eq("id", userAId);
+    expect(updateOwnErr).toBeNull();
+
     const { data: ownProfile } = await userAClient
       .from("profiles")
-      .select("id")
+      .select("id, gender, onboarding_step")
       .eq("id", userAId)
       .single();
     expect(ownProfile?.id).toBe(userAId);
+    expect(ownProfile?.gender).toBe("male");
+    expect(ownProfile?.onboarding_step).toBe(4);
 
     const { data: crossProfile } = await userAClient
       .from("profiles")

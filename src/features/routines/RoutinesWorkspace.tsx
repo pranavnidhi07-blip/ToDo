@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Pause, Play, Plus, Repeat, SkipForward } from "lucide-react";
+import { ClockTimePicker } from "@/components/ui/DateTimePicker";
 import { DomainBadge } from "@/components/ui/DomainBadges";
 import type {
   RoutineActivityTemplate,
@@ -232,27 +233,23 @@ export function RoutinesWorkspace({
                       </button>
                     );
                   })}
-                  <input
-                    aria-label={`${act.title} start time`}
-                    type="time"
-                    value={act.local_start_time}
-                    onChange={(e) =>
+                  <ClockTimePicker
+                    value={act.local_start_time.slice(0, 5)}
+                    onChange={(val) =>
                       setDraftActivities((prev) =>
-                        prev.map((p, i) => (i === idx ? { ...p, local_start_time: e.target.value } : p))
+                        prev.map((p, i) => (i === idx ? { ...p, local_start_time: val } : p))
                       )
                     }
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs"
+                    className="w-36"
                   />
-                  <input
-                    aria-label={`${act.title} end time`}
-                    type="time"
-                    value={act.local_end_time}
-                    onChange={(e) =>
+                  <ClockTimePicker
+                    value={act.local_end_time.slice(0, 5)}
+                    onChange={(val) =>
                       setDraftActivities((prev) =>
-                        prev.map((p, i) => (i === idx ? { ...p, local_end_time: e.target.value } : p))
+                        prev.map((p, i) => (i === idx ? { ...p, local_end_time: val } : p))
                       )
                     }
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs"
+                    className="w-36"
                   />
                 </div>
               </li>
@@ -285,19 +282,17 @@ export function RoutinesWorkspace({
               placeholder="e.g., Badminton Practice"
               className="sm:col-span-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
             />
-            <input
-              aria-label="Start time"
-              type="time"
+            <ClockTimePicker
+              label="Start time"
               value={customStart}
-              onChange={(e) => setCustomStart(e.target.value)}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
+              onChange={setCustomStart}
+              required
             />
-            <input
-              aria-label="End time"
-              type="time"
+            <ClockTimePicker
+              label="End time"
               value={customEnd}
-              onChange={(e) => setCustomEnd(e.target.value)}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
+              onChange={setCustomEnd}
+              required
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">

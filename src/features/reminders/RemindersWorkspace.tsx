@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, BellRing, CheckCircle2, Plus, Smartphone, Trash2 } from "lucide-react";
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { DomainBadge } from "@/components/ui/DomainBadges";
 import type {
   Domain,
@@ -276,17 +277,12 @@ export function RemindersWorkspace({
             className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
           />
         </div>
-        <div>
-          <label htmlFor="rem-fire" className="block text-xs font-medium mb-1">
-            Remind at
-          </label>
-          <input
-            id="rem-fire"
-            type="datetime-local"
-            required
+        <div className="sm:col-span-2">
+          <DateTimePicker
+            label="Remind at"
             value={fireAtLocal}
-            onChange={(e) => setFireAtLocal(e.target.value)}
-            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
+            onChange={setFireAtLocal}
+            required
           />
         </div>
         <div className="flex gap-2">
