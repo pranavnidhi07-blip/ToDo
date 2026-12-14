@@ -41,9 +41,12 @@ export async function PATCH(request: NextRequest) {
     const input = parsed.data;
     const profilePatch: Record<string, unknown> = {};
     if (input.display_name !== undefined) profilePatch.display_name = input.display_name;
+    if (input.gender !== undefined) profilePatch.gender = input.gender;
     if (input.timezone !== undefined) profilePatch.timezone = input.timezone;
     if (input.locale !== undefined) profilePatch.locale = input.locale;
     if (input.week_starts_on !== undefined) profilePatch.week_starts_on = input.week_starts_on;
+    if (input.onboarding_step !== undefined) profilePatch.onboarding_step = input.onboarding_step;
+    if (input.onboarding_draft !== undefined) profilePatch.onboarding_draft = input.onboarding_draft;
     if (input.onboarding_completed === true) {
       profilePatch.onboarding_completed_at = new Date().toISOString();
     }
@@ -57,6 +60,15 @@ export async function PATCH(request: NextRequest) {
     }
     if (input.notification_defaults !== undefined) {
       prefPatch.notification_defaults = input.notification_defaults;
+    }
+    if (input.academic_defaults !== undefined) {
+      prefPatch.academic_defaults = input.academic_defaults;
+    }
+    if (input.scheduling_defaults !== undefined) {
+      prefPatch.scheduling_defaults = input.scheduling_defaults;
+    }
+    if (input.custom_categories !== undefined) {
+      prefPatch.custom_categories = input.custom_categories;
     }
 
     const ops: Promise<unknown>[] = [];

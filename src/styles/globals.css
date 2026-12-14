@@ -55,7 +55,7 @@
   --focus-ring: #818cf8;
 }
 
-/* Optional subtle aesthetic presentation profiles (Sec 6.6 / 13.2) */
+/* Optional subtle aesthetic presentation profiles (Sec 2.2) */
 [data-profile="feminine"][data-mode="day"] {
   --accent-primary: #9333ea;
   --bg-gradient: radial-gradient(circle at top left, rgba(236, 72, 153, 0.09), transparent 45%),
@@ -78,6 +78,24 @@
   --accent-primary: #38bdf8;
   --bg-gradient: radial-gradient(circle at top left, rgba(56, 189, 248, 0.14), transparent 45%),
     radial-gradient(circle at bottom right, rgba(45, 212, 191, 0.11), transparent 45%);
+}
+
+[data-high-contrast="true"] {
+  --border-subtle: #64748b;
+}
+
+@keyframes ambientFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(12px, -10px, 0) scale(1.04);
+  }
+}
+
+.ambient-orb {
+  animation: ambientFloat 14s ease-in-out infinite;
 }
 
 html,
@@ -105,4 +123,13 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

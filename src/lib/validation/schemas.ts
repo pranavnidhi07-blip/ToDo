@@ -158,12 +158,39 @@ export const updateScheduleEntrySchema = z
 
 export const updatePreferencesSchema = z.object({
   display_name: z.string().trim().max(120).optional(),
+  gender: z.enum(["male", "female"]).nullable().optional(),
   timezone: timezoneSchema.optional(),
   locale: z.string().min(2).max(20).optional(),
   week_starts_on: z.number().int().min(0).max(6).optional(),
   display_mode: displayModeSchema.optional(),
   visual_profile: visualProfileSchema.optional(),
   onboarding_completed: z.boolean().optional(),
+  onboarding_step: z.number().int().min(1).max(10).optional(),
+  onboarding_draft: z.record(z.unknown()).optional(),
+  academic_defaults: z
+    .object({
+      default_module_count: z.number().int().min(1).max(15),
+    })
+    .optional(),
+  scheduling_defaults: z
+    .object({
+      sleep_start: z.string().regex(/^\d{2}:\d{2}$/),
+      sleep_end: z.string().regex(/^\d{2}:\d{2}$/),
+      break_minutes: z.number().int().min(0).max(120),
+      daily_max_minutes: z.number().int().min(30).max(960),
+    })
+    .optional(),
+  custom_categories: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(40),
+        label: z.string().trim().min(1).max(60),
+        color: z.string().min(1).max(30),
+        icon: z.string().min(1).max(30),
+      })
+    )
+    .max(30)
+    .optional(),
   quiet_hours: z
     .object({
       enabled: z.boolean(),

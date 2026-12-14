@@ -25,6 +25,8 @@ export type ScheduleStatus =
   | "cancelled"
   | "archived";
 
+export type Gender = "male" | "female";
+
 export interface Profile {
   id: string;
   display_name: string;
@@ -32,6 +34,9 @@ export interface Profile {
   timezone: string;
   locale: string;
   week_starts_on: number;
+  gender?: Gender | null;
+  onboarding_step?: number;
+  onboarding_draft?: Record<string, unknown>;
   onboarding_completed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -57,6 +62,13 @@ export interface NotificationDefaults {
   daily_summaries: boolean;
 }
 
+export interface CustomCategory {
+  id: string;
+  label: string;
+  color: string;
+  icon: string;
+}
+
 export interface UserPreferences {
   user_id: string;
   display_mode: DisplayMode;
@@ -65,6 +77,14 @@ export interface UserPreferences {
   accessibility_settings: AccessibilitySettings;
   notification_defaults: NotificationDefaults;
   retention_rules: Record<string, string>;
+  academic_defaults?: { default_module_count: number };
+  scheduling_defaults?: {
+    sleep_start: string;
+    sleep_end: string;
+    break_minutes: number;
+    daily_max_minutes: number;
+  };
+  custom_categories?: CustomCategory[];
   created_at: string;
   updated_at: string;
 }
@@ -211,6 +231,8 @@ export interface SubjectRecord {
   priority_override: Priority | null;
   target_grade: string | null;
   notes: string | null;
+  color?: string;
+  icon?: string;
   modules?: ModuleRecord[];
 }
 

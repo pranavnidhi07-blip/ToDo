@@ -15,12 +15,13 @@ export default async function SettingsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-[var(--text-muted)]">
-          Manage your timezone, Day/Night mode, visual profile, and accessibility controls.
+          Manage your account, appearance, notifications, academic &amp; scheduling defaults, accessibility, and data controls.
         </p>
       </div>
       <SettingsForm
         profile={(profileRes.data as Profile | null) ?? null}
         preferences={(prefRes.data as UserPreferences | null) ?? null}
+        userEmail={user.email ?? ""}
       />
     </div>
   );

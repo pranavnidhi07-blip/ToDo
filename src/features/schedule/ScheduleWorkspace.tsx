@@ -2,8 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Edit3, Loader2, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Clock, Edit3, GripVertical, Loader2, Plus, Trash2 } from "lucide-react";
 import { DomainBadge } from "@/components/ui/DomainBadges";
+import { EmptyState } from "@/components/ui/StateViews";
+import { useToast } from "@/components/ui/ToastProvider";
+import { findFreeIntervals } from "@/lib/scheduling/availability";
 import type { Domain, ScheduleEntryRecord, ScheduleKind } from "@/types/domain";
 
 type ViewMode = "day" | "week" | "month" | "agenda";
@@ -22,10 +25,12 @@ export function ScheduleWorkspace({
   openComposerInitially?: boolean;
 }) {
   const router = useRouter();
+  const { showToast } = useToast();
   const [entries, setEntries] = useState<ScheduleEntryRecord[]>(initialEntries);
   const [view, setView] = useState<ViewMode>(defaultView);
   const [domainFilter, setDomainFilter] = useState<"all" | Domain>("all");
   const [anchorDate, setAnchorDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [draggingId, setDraggingId] = useState<string | null>(null);
 
   // Composer state
   const [showForm, setShowForm] = useState(Boolean(openComposerInitially));
@@ -39,8 +44,8 @@ export function ScheduleWorkspace({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [overlapConflict, setOverlapConflict] = useState(false);
 
-  // Reschedule modal state (TASK-09: never silently change task due_at)
-  const [editingEntry, setEditingEntry] = useState<ScheduleEntryRecord | null>(null);
+  // Event Details / Reschedule modal state (Sec 11 & TASK-09)
+  const [selectedEntry, setSelectedEntry] = useState<ScheduleEntryRecord | null>(null);
   const [editStart, setEditStart] = useState("");
   const [editEnd, setEditEnd] = useState("");
   const [alsoUpdateDueAt, setAlsoUpdateDueAt] = useState(false);
@@ -90,14 +95,15 @@ export function ScheduleWorkspace({
       setEndsAtLocal("");
       setCreateTask(false);
       setShowForm(false);
+      showToast({ message: "Schedule entry saved." });
       await refreshEntries();
     } finally {
       setSubmitting(false);
     }
   }
 
-  function startEdit(entry: ScheduleEntryRecord) {
-    setEditingEntry(entry);
+  function openEntryModal(entry: ScheduleEntryRecord) {
+    setSelectedEntry(entry);
     setEditStart(toLocalInput(entry.starts_at));
     setEditEnd(toLocalInput(entry.ends_at));
     setAlsoUpdateDueAt(false);
@@ -106,17 +112,17 @@ export function ScheduleWorkspace({
   }
 
   async function saveEdit(allowOverlap = false) {
-    if (!editingEntry) return;
+    if (!selectedEntry) return;
     setEditError(null);
-    const res = await fetch(`/api/schedule-entries/${editingEntry.id}`, {
+    const res = await fetch(`/api/schedule-entries/${selectedEntry.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         starts_at: new Date(editStart).toISOString(),
         ends_at: new Date(editEnd).toISOString(),
         allow_overlap: allowOverlap,
-        confirm_task_due_at_update: Boolean(editingEntry.task_id && alsoUpdateDueAt),
-        ...(editingEntry.task_id && alsoUpdateDueAt && editDueAt
+        confirm_task_due_at_update: Boolean(selectedEntry.task_id && alsoUpdateDueAt),
+        ...(selectedEntry.task_id && alsoUpdateDueAt && editDueAt
           ? { new_task_due_at: new Date(editDueAt).toISOString() }
           : {}),
       }),
@@ -130,13 +136,44 @@ export function ScheduleWorkspace({
       setEditError(json?.error?.message ?? "Could not update schedule entry.");
       return;
     }
-    setEditingEntry(null);
+    setSelectedEntry(null);
+    showToast({ message: "Session rescheduled." });
     await refreshEntries();
+  }
+
+  async function moveEntryToSlot(entryId: string, slotStartMs: number, slotEndMs: number) {
+    const entry = entries.find((e) => e.id === entryId);
+    if (!entry) return;
+    const origDurationMs = Math.max(
+      15 * 60000,
+      new Date(entry.ends_at).getTime() - new Date(entry.starts_at).getTime()
+    );
+    const nextEndMs = Math.min(slotEndMs, slotStartMs + origDurationMs);
+
+    const res = await fetch(`/api/schedule-entries/${entryId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        starts_at: new Date(slotStartMs).toISOString(),
+        ends_at: new Date(nextEndMs).toISOString(),
+        allow_overlap: false,
+      }),
+    });
+    if (res.status === 409) {
+      showToast({ message: "Cannot move: overlaps an existing commitment.", tone: "error" });
+      return;
+    }
+    if (res.ok) {
+      showToast({ message: `Moved "${entry.title}" to open slot.` });
+      await refreshEntries();
+    }
   }
 
   async function handleDelete(id: string) {
     const res = await fetch(`/api/schedule-entries/${id}`, { method: "DELETE" });
     if (res.ok) {
+      setSelectedEntry(null);
+      showToast({ message: "Schedule entry deleted." });
       await refreshEntries();
     }
   }
@@ -146,7 +183,6 @@ export function ScheduleWorkspace({
     const now = new Date();
     return entries.filter((entry) => {
       if (domainFilter !== "all" && entry.domain !== domainFilter) return false;
-      // Expired one-time events move out of active/upcoming views into History (Sec 5.4, AC-05)
       if (!entry.template_id && new Date(entry.ends_at) < now && view === "agenda") {
         return false;
       }
@@ -168,13 +204,26 @@ export function ScheduleWorkspace({
     });
   }, [entries, domainFilter, anchorDate, view]);
 
+  // Compute Free-Time Slots for anchorDate (07:00 - 22:00) (Sec 10)
+  const freeSlotsForDay = useMemo(() => {
+    const dayStart = new Date(`${anchorDate}T07:00:00`);
+    const dayEnd = new Date(`${anchorDate}T22:00:00`);
+    const fixed = entries
+      .filter((e) => e.status === "scheduled" || e.status === "in_progress")
+      .map((e) => ({
+        startsAtMs: new Date(e.starts_at).getTime(),
+        endsAtMs: new Date(e.ends_at).getTime(),
+      }));
+    return findFreeIntervals(dayStart, dayEnd, fixed, 30);
+  }, [entries, anchorDate]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{pageTitle}</h1>
           <p className="text-sm text-[var(--text-muted)]">
-            View Day, Week, Month, and Agenda schedules ({timezone}). Overlaps trigger conflict warnings.
+            Day, Week, Month &amp; Agenda ({timezone}). Drag flexible sessions onto free-time slots or click to inspect.
           </p>
         </div>
 
@@ -195,11 +244,7 @@ export function ScheduleWorkspace({
             <div role="alert" className="rounded-xl bg-[var(--danger-bg)] text-[var(--danger-fg)] p-3 text-sm space-y-1.5">
               <p>{errorMsg}</p>
               {overlapConflict && (
-                <button
-                  type="button"
-                  onClick={() => handleCreate(true)}
-                  className="underline font-semibold"
-                >
+                <button type="button" onClick={() => handleCreate(true)} className="underline font-semibold">
                   Save anyway with overlap
                 </button>
               )}
@@ -256,6 +301,7 @@ export function ScheduleWorkspace({
                 <option value="task_session">Task Session</option>
                 <option value="study">Study</option>
                 <option value="lecture">Lecture</option>
+                <option value="lab">Lab / Practical</option>
                 <option value="routine">Routine</option>
                 <option value="protected">Protected Block</option>
               </select>
@@ -357,68 +403,120 @@ export function ScheduleWorkspace({
         </div>
       </div>
 
-      {/* Accessible Chronological List / Schedule Grid */}
+      {/* Free-Time Slots Bar (Drop Targets for Drag-and-Drop Flexible Sessions, Sec 10) */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
+          <Clock className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+          <span>Available Free-Time Windows on {anchorDate} (Drop a flexible session here)</span>
+        </h2>
+        {freeSlotsForDay.length === 0 ? (
+          <p className="text-xs text-[var(--text-muted)]">No free 30+ minute windows remaining on {anchorDate}.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {freeSlotsForDay.map((slot) => (
+              <div
+                key={slot.startsAtMs}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const id = e.dataTransfer.getData("text/plain") || draggingId;
+                  if (id) moveEntryToSlot(id, slot.startsAtMs, slot.endsAtMs);
+                  setDraggingId(null);
+                }}
+                className="rounded-xl border border-dashed border-[var(--accent-primary)]/50 bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)]"
+              >
+                {new Date(slot.startsAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} –{" "}
+                {new Date(slot.endsAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} (
+                {Math.round((slot.endsAtMs - slot.startsAtMs) / 60000)}m)
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Schedule List */}
       {visibleEntries.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-10 text-center space-y-2">
-          <CalendarDays className="h-8 w-8 mx-auto text-[var(--text-muted)]" aria-hidden="true" />
-          <p className="font-semibold">No scheduled entries in this {view} window</p>
-          <p className="text-sm text-[var(--text-muted)]">
-            Add an event or switch views/date to inspect your schedule.
-          </p>
-        </div>
+        <EmptyState
+          title={`No scheduled entries in this ${view} window`}
+          description="Schedule a lecture, study session, or personal activity to populate your view."
+          illustration="/illustrations/routine.svg"
+          ctaLabel="Schedule Entry"
+          onCtaClick={() => setShowForm(true)}
+        />
       ) : (
         <ul className="space-y-2.5" aria-label="Scheduled entries list">
-          {visibleEntries.map((entry) => (
-            <li
-              key={entry.id}
-              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-wrap items-center justify-between gap-3"
-            >
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-semibold text-sm">{entry.title}</span>
-                  <DomainBadge domain={entry.domain} />
-                  <span className="text-xs capitalize rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 text-[var(--text-muted)]">
-                    {entry.kind.replace("_", " ")}
-                  </span>
+          {visibleEntries.map((entry) => {
+            const isFlexible =
+              entry.kind !== "protected" && entry.kind !== "lecture" && entry.kind !== "lab";
+            return (
+              <li
+                key={entry.id}
+                draggable={isFlexible}
+                onDragStart={(e) => {
+                  setDraggingId(entry.id);
+                  e.dataTransfer.setData("text/plain", entry.id);
+                }}
+                onClick={() => openEntryModal(entry)}
+                className="cursor-pointer rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-wrap items-center justify-between gap-3 hover:shadow-sm transition"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {isFlexible && (
+                    <GripVertical
+                      className="h-4 w-4 text-[var(--text-muted)] shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-sm">{entry.title}</span>
+                      <DomainBadge domain={entry.domain} />
+                      <span className="text-xs capitalize rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 text-[var(--text-muted)]">
+                        {entry.kind.replace("_", " ")}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {new Date(entry.starts_at).toLocaleString()} –{" "}
+                      {new Date(entry.ends_at).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                      {entry.task_id ? " · Linked to task" : ""}
+                    </p>
+                  </div>
                 </div>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {new Date(entry.starts_at).toLocaleString()} –{" "}
-                  {new Date(entry.ends_at).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                  {entry.task_id ? " · Linked to task" : ""}
-                </p>
-              </div>
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs capitalize font-medium text-[var(--text-muted)]">
-                  {entry.status.replace("_", " ")}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Reschedule ${entry.title}`}
-                  onClick={() => startEdit(entry)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]"
+                <div
+                  className="flex items-center gap-2"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <Edit3 className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Delete ${entry.title}`}
-                  onClick={() => handleDelete(entry.id)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--danger-fg)] hover:bg-[var(--danger-bg)]"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </li>
-          ))}
+                  <span className="text-xs capitalize font-medium text-[var(--text-muted)]">
+                    {entry.status.replace("_", " ")}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Edit ${entry.title}`}
+                    onClick={() => openEntryModal(entry)}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]"
+                  >
+                    <Edit3 className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${entry.title}`}
+                    onClick={() => handleDelete(entry.id)}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--danger-fg)] hover:bg-[var(--danger-bg)]"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 
-      {/* Reschedule Modal (TASK-09) */}
-      {editingEntry && (
+      {/* Event Details & Reschedule Modal (Sec 11 & TASK-09) */}
+      {selectedEntry && (
         <div
           role="dialog"
           aria-modal="true"
@@ -426,9 +524,24 @@ export function ScheduleWorkspace({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
           <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-xl">
-            <h2 id="resched-title" className="text-lg font-bold">
-              Reschedule &ldquo;{editingEntry.title}&rdquo;
-            </h2>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 id="resched-title" className="text-lg font-bold">
+                  {selectedEntry.title}
+                </h2>
+                <p className="text-xs text-[var(--text-muted)] capitalize">
+                  {selectedEntry.domain} · {selectedEntry.kind.replace("_", " ")} ·{" "}
+                  {selectedEntry.status}
+                </p>
+              </div>
+              <CalendarDays className="h-5 w-5 text-[var(--accent-primary)]" aria-hidden="true" />
+            </div>
+
+            {selectedEntry.location_notes && (
+              <p className="text-xs rounded-xl bg-[var(--bg-canvas)] p-3 text-[var(--text-muted)]">
+                {selectedEntry.location_notes}
+              </p>
+            )}
 
             {editError && (
               <div role="alert" className="rounded-xl bg-[var(--danger-bg)] text-[var(--danger-fg)] p-3 text-sm space-y-1">
@@ -465,7 +578,7 @@ export function ScheduleWorkspace({
                 />
               </div>
 
-              {editingEntry.task_id && (
+              {selectedEntry.task_id && (
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2">
                   <label className="flex items-start gap-2 text-xs font-medium cursor-pointer">
                     <input
@@ -475,8 +588,8 @@ export function ScheduleWorkspace({
                       className="mt-0.5 h-4 w-4 rounded"
                     />
                     <span>
-                      Also update linked task&apos;s due date? (By default, moving a session never changes
-                      your task deadline.)
+                      Also update linked task&apos;s due date? (Moving a session never changes your task
+                      deadline silently.)
                     </span>
                   </label>
                   {alsoUpdateDueAt && (
@@ -492,21 +605,30 @@ export function ScheduleWorkspace({
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-between gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setEditingEntry(null)}
-                className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-sm min-h-[44px]"
+                onClick={() => handleDelete(selectedEntry.id)}
+                className="rounded-xl bg-[var(--danger-bg)] text-[var(--danger-fg)] px-3.5 py-2 text-xs font-semibold min-h-[44px]"
               >
-                Cancel
+                Delete
               </button>
-              <button
-                type="button"
-                onClick={() => saveEdit(false)}
-                className="rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-primary-contrast)] min-h-[44px]"
-              >
-                Save Changes
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedEntry(null)}
+                  className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-sm min-h-[44px]"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => saveEdit(false)}
+                  className="rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-primary-contrast)] min-h-[44px]"
+                >
+                  Save Changes
+                </button>
+              </div>
             </div>
           </div>
         </div>

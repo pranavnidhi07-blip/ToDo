@@ -1,17 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
-  ChevronDown,
-  ChevronUp,
+  Copy,
+  Edit3,
   ListChecks,
   Loader2,
   Plus,
+  Search,
   Trash2,
 } from "lucide-react";
 import { DomainBadge, PriorityBadge, StatusBadge } from "@/components/ui/DomainBadges";
+import { EmptyState } from "@/components/ui/StateViews";
+import { useToast } from "@/components/ui/ToastProvider";
 import {
   getEffectivePriority,
   isTaskOverdue,
@@ -21,23 +26,30 @@ import {
   type TaskStatus,
 } from "@/types/domain";
 
+type TaskPresetView = "all" | "today" | "upcoming" | "completed" | "overdue";
+type SortBy = "due_at" | "priority" | "newest";
+
 export function TasksWorkspace({
   initialTasks,
   timezone,
   initialDomainFilter,
+  initialSearchQuery = "",
   openComposerInitially,
 }: {
   initialTasks: TaskRecord[];
   timezone: string;
   initialDomainFilter?: Domain;
+  initialSearchQuery?: string;
   openComposerInitially?: boolean;
 }) {
   const router = useRouter();
+  const { showToast } = useToast();
   const [tasks, setTasks] = useState<TaskRecord[]>(initialTasks);
+  const [presetView, setPresetView] = useState<TaskPresetView>("all");
   const [domainFilter, setDomainFilter] = useState<"all" | Domain>(initialDomainFilter ?? "all");
-  const [statusFilter, setStatusFilter] = useState<"all" | TaskStatus>("all");
   const [priorityFilter, setPriorityFilter] = useState<"all" | Priority>("all");
-  const [hideCompleted, setHideCompleted] = useState(false);
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
+  const [sortBy, setSortBy] = useState<SortBy>("due_at");
 
   // Composer state
   const [showComposer, setShowComposer] = useState(Boolean(openComposerInitially));
@@ -55,7 +67,13 @@ export function TasksWorkspace({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [conflictPrompt, setConflictPrompt] = useState(false);
 
-  // Delete confirmation state for tasks with linked schedule entries
+  // Quick edit modal state
+  const [editingTask, setEditingTask] = useState<TaskRecord | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editPriority, setEditPriority] = useState<Priority>("medium");
+  const [editDueLocal, setEditDueLocal] = useState("");
+
+  // Delete confirmation state
   const [deleteDialog, setDeleteDialog] = useState<{
     taskId: string;
     title: string;
@@ -129,6 +147,7 @@ export function TasksWorkspace({
       setEndsAtLocal("");
       setScheduleEnabled(false);
       setShowComposer(false);
+      showToast({ message: "Task created and saved." });
       await refreshTasks();
     } catch {
       setErrorMsg("Network error while creating task.");
@@ -137,15 +156,97 @@ export function TasksWorkspace({
     }
   }
 
-  async function handleStatusChange(taskId: string, nextStatus: TaskStatus) {
-    const res = await fetch(`/api/tasks/${taskId}`, {
+  async function handleStatusChange(task: TaskRecord, nextStatus: TaskStatus) {
+    const prevStatus = task.status;
+    // Optimistic update
+    setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)));
+
+    const res = await fetch(`/api/tasks/${task.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: nextStatus }),
     });
+
+    if (!res.ok) {
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: prevStatus } : t)));
+      showToast({ message: "Failed to update task status.", tone: "error" });
+      return;
+    }
+
+    if (nextStatus === "completed" && prevStatus !== "completed") {
+      showToast({
+        message: `Completed "${task.title}"`,
+        undoLabel: "Undo",
+        onUndo: async () => {
+          await fetch(`/api/tasks/${task.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: prevStatus }),
+          });
+          await refreshTasks();
+        },
+      });
+    }
+    await refreshTasks();
+  }
+
+  async function duplicateTask(task: TaskRecord) {
+    const res = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        domain: task.domain,
+        title: `${task.title} (Copy)`,
+        description: task.description,
+        category: task.category,
+        priority_override: getEffectivePriority(task),
+        due_at: task.due_at,
+        estimated_minutes: task.estimated_minutes,
+        source: "manual",
+      }),
+    });
     if (res.ok) {
+      showToast({ message: `Duplicated "${task.title}"` });
       await refreshTasks();
     }
+  }
+
+  function startQuickEdit(task: TaskRecord) {
+    setEditingTask(task);
+    setEditTitle(task.title);
+    setEditPriority(getEffectivePriority(task));
+    setEditDueLocal(task.due_at ? toLocalInput(task.due_at) : "");
+  }
+
+  async function saveQuickEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingTask) return;
+    const res = await fetch(`/api/tasks/${editingTask.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: editTitle.trim(),
+        priority_override: editPriority,
+        due_at: editDueLocal ? new Date(editDueLocal).toISOString() : null,
+      }),
+    });
+    if (res.ok) {
+      setEditingTask(null);
+      showToast({ message: "Task updated." });
+      await refreshTasks();
+    }
+  }
+
+  function moveTaskOrder(taskId: string, direction: -1 | 1) {
+    setTasks((prev) => {
+      const idx = prev.findIndex((t) => t.id === taskId);
+      const nextIdx = idx + direction;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      if (moved) copy.splice(nextIdx, 0, moved);
+      return copy;
+    });
   }
 
   async function toggleChecklistItem(taskId: string, itemId: string, currentDone: boolean) {
@@ -154,9 +255,7 @@ export function TasksWorkspace({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ item_id: itemId, is_done: !currentDone }),
     });
-    if (res.ok) {
-      await refreshTasks();
-    }
+    if (res.ok) await refreshTasks();
   }
 
   async function handleDelete(task: TaskRecord) {
@@ -171,6 +270,7 @@ export function TasksWorkspace({
       return;
     }
     if (res.ok) {
+      showToast({ message: `Deleted "${task.title}"` });
       await refreshTasks();
     }
   }
@@ -183,17 +283,51 @@ export function TasksWorkspace({
     );
     if (res.ok) {
       setDeleteDialog(null);
+      showToast({ message: "Task deleted." });
       await refreshTasks();
     }
   }
 
-  const filteredTasks = tasks.filter((t) => {
-    if (domainFilter !== "all" && t.domain !== domainFilter) return false;
-    if (statusFilter !== "all" && t.status !== statusFilter) return false;
-    if (priorityFilter !== "all" && getEffectivePriority(t) !== priorityFilter) return false;
-    if (hideCompleted && t.status === "completed") return false;
-    return true;
-  });
+  const filteredTasks = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const q = searchQuery.trim().toLowerCase();
+
+    const list = tasks.filter((t) => {
+      if (domainFilter !== "all" && t.domain !== domainFilter) return false;
+      if (priorityFilter !== "all" && getEffectivePriority(t) !== priorityFilter) return false;
+      if (q && !`${t.title} ${t.category} ${t.description ?? ""}`.toLowerCase().includes(q)) {
+        return false;
+      }
+
+      const overdue = isTaskOverdue(t);
+      if (presetView === "today") {
+        return Boolean(t.due_at && t.due_at.slice(0, 10) === todayStr && t.status !== "completed");
+      }
+      if (presetView === "upcoming") {
+        return Boolean(t.due_at && t.due_at.slice(0, 10) > todayStr && t.status !== "completed");
+      }
+      if (presetView === "completed") {
+        return t.status === "completed";
+      }
+      if (presetView === "overdue") {
+        return overdue;
+      }
+      return true;
+    });
+
+    if (sortBy === "priority") {
+      const rank: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
+      return [...list].sort(
+        (a, b) => rank[getEffectivePriority(a)] - rank[getEffectivePriority(b)]
+      );
+    }
+    if (sortBy === "newest") {
+      return [...list].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+    }
+    return list;
+  }, [tasks, domainFilter, priorityFilter, searchQuery, presetView, sortBy]);
 
   return (
     <div className="space-y-6">
@@ -201,18 +335,46 @@ export function TasksWorkspace({
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Unified task list with clear Academic &amp; General labels and linked schedule sessions.
+            Filter, reorder, duplicate, and schedule tasks synchronized across Calendar and Timetable.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowComposer((v) => !v)}
-          className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-primary-contrast)] hover:opacity-95 min-h-[44px]"
+          className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-primary-contrast)] hover:opacity-95 active:scale-[0.98] transition min-h-[44px]"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>{showComposer ? "Close Form" : "New Task"}</span>
         </button>
+      </div>
+
+      {/* Preset View Tabs (Sec 9.1) */}
+      <div role="tablist" aria-label="Task preset views" className="flex flex-wrap gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 w-fit">
+        {(
+          [
+            { id: "all", label: "All Tasks" },
+            { id: "today", label: "Today's Tasks" },
+            { id: "upcoming", label: "Upcoming" },
+            { id: "completed", label: "Completed" },
+            { id: "overdue", label: "Overdue" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            role="tab"
+            aria-selected={presetView === tab.id}
+            type="button"
+            onClick={() => setPresetView(tab.id)}
+            className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold min-h-[36px] transition ${
+              presetView === tab.id
+                ? "bg-[var(--accent-primary)] text-[var(--accent-primary-contrast)]"
+                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* Composer */}
@@ -223,11 +385,7 @@ export function TasksWorkspace({
             <div role="alert" className="rounded-xl bg-[var(--danger-bg)] text-[var(--danger-fg)] p-3 text-sm space-y-2">
               <p>{errorMsg}</p>
               {conflictPrompt && (
-                <button
-                  type="button"
-                  onClick={() => handleCreate(true)}
-                  className="underline font-semibold"
-                >
+                <button type="button" onClick={() => handleCreate(true)} className="underline font-semibold">
                   Schedule anyway (keep both overlapping entries)
                 </button>
               )}
@@ -295,7 +453,6 @@ export function TasksWorkspace({
                   id="task-category"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  placeholder="assignment, coding, errands..."
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
                 />
               </div>
@@ -330,14 +487,13 @@ export function TasksWorkspace({
 
               <div>
                 <label htmlFor="task-checklist" className="block text-sm font-medium mb-1">
-                  Checklist items (one per line, optional)
+                  Checklist items (one per line)
                 </label>
                 <textarea
                   id="task-checklist"
                   rows={2}
                   value={checklistDraft}
                   onChange={(e) => setChecklistDraft(e.target.value)}
-                  placeholder="Read chapter 3&#10;Solve 5 exercises"
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm"
                 />
               </div>
@@ -351,7 +507,7 @@ export function TasksWorkspace({
                   onChange={(e) => setScheduleEnabled(e.target.checked)}
                   className="h-4 w-4 rounded"
                 />
-                <span>Also schedule an initial time session (atomic transaction)</span>
+                <span>Also schedule an initial time session</span>
               </label>
 
               {scheduleEnabled && (
@@ -386,11 +542,11 @@ export function TasksWorkspace({
               )}
             </div>
 
-            <div className="flex justify-end gap-3">
+            <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-5 py-2.5 text-sm font-semibold text-[var(--accent-primary-contrast)] hover:opacity-95 disabled:opacity-60 min-h-[44px]"
+                className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-5 py-2.5 text-sm font-semibold text-[var(--accent-primary-contrast)] min-h-[44px]"
               >
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>Create Task</span>
@@ -400,8 +556,23 @@ export function TasksWorkspace({
         </section>
       )}
 
-      {/* Filters */}
+      {/* Search, Filter & Sort Controls */}
       <section aria-label="Task filters" className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search
+            className="h-4 w-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          <input
+            aria-label="Search tasks"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filter by title, category, or notes..."
+            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-9 pr-3 py-2 text-sm min-h-[44px]"
+          />
+        </div>
+
         <select
           aria-label="Filter by domain"
           value={domainFilter}
@@ -426,37 +597,30 @@ export function TasksWorkspace({
         </select>
 
         <select
-          aria-label="Filter by status"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as "all" | TaskStatus)}
+          aria-label="Sort tasks"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as SortBy)}
           className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm min-h-[44px]"
         >
-          <option value="all">All Statuses</option>
-          <option value="not_started">Not Started</option>
-          <option value="in_progress">In Progress</option>
-          <option value="completed">Completed</option>
-          <option value="skipped">Skipped</option>
-          <option value="cancelled">Cancelled</option>
+          <option value="due_at">Sort: Due Date</option>
+          <option value="priority">Sort: Priority</option>
+          <option value="newest">Sort: Newest</option>
         </select>
-
-        <button
-          type="button"
-          onClick={() => setHideCompleted((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm min-h-[44px]"
-        >
-          {hideCompleted ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
-          <span>{hideCompleted ? "Show Completed" : "Collapse Completed"}</span>
-        </button>
       </section>
 
       {/* Task List */}
       {filteredTasks.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-10 text-center space-y-2">
-          <p className="font-semibold">No matching tasks</p>
-          <p className="text-sm text-[var(--text-muted)]">
-            Create a task or adjust your filters to see items here.
-          </p>
-        </div>
+        <EmptyState
+          title={searchQuery ? "No matching search results" : "No tasks in this view"}
+          description={
+            searchQuery
+              ? `Nothing matched "${searchQuery}". Try clearing your search filter.`
+              : "Create your first task or switch tabs to view scheduled work."
+          }
+          illustration="/illustrations/study.svg"
+          ctaLabel="Add Task"
+          onCtaClick={() => setShowComposer(true)}
+        />
       ) : (
         <ul className="space-y-3">
           {filteredTasks.map((task) => {
@@ -465,7 +629,7 @@ export function TasksWorkspace({
             return (
               <li
                 key={task.id}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3"
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3 hover:shadow-sm transition duration-150"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
@@ -476,11 +640,11 @@ export function TasksWorkspace({
                       }
                       onClick={() =>
                         handleStatusChange(
-                          task.id,
+                          task,
                           task.status === "completed" ? "not_started" : "completed"
                         )
                       }
-                      className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition ${
+                      className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition duration-150 active:scale-90 ${
                         task.status === "completed"
                           ? "border-[var(--success-fg)] bg-[var(--success-bg)] text-[var(--success-fg)]"
                           : "border-[var(--border-subtle)] hover:border-[var(--accent-primary)]"
@@ -490,7 +654,7 @@ export function TasksWorkspace({
                     </button>
                     <div className="space-y-1 min-w-0">
                       <p
-                        className={`font-semibold text-sm sm:text-base ${
+                        className={`font-semibold text-sm sm:text-base transition ${
                           task.status === "completed" ? "line-through text-[var(--text-muted)]" : ""
                         }`}
                       >
@@ -509,31 +673,50 @@ export function TasksWorkspace({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <DomainBadge domain={task.domain} />
                     <PriorityBadge priority={effectivePriority} />
                     <StatusBadge status={task.status} overdue={overdue} />
 
-                    <select
-                      aria-label={`Change status for ${task.title}`}
-                      value={task.status}
-                      onChange={(e) => handleStatusChange(task.id, e.target.value as TaskStatus)}
-                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs min-h-[34px]"
+                    <button
+                      type="button"
+                      aria-label={`Move ${task.title} up`}
+                      onClick={() => moveTaskOrder(task.id, -1)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]"
                     >
-                      <option value="not_started">Not Started</option>
-                      <option value="in_progress">In Progress</option>
-                      <option value="completed">Completed</option>
-                      <option value="skipped">Skipped</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Move ${task.title} down`}
+                      onClick={() => moveTaskOrder(task.id, 1)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Edit ${task.title}`}
+                      onClick={() => startQuickEdit(task)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Duplicate ${task.title}`}
+                      onClick={() => duplicateTask(task)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
                     <button
                       type="button"
                       aria-label={`Delete ${task.title}`}
                       onClick={() => handleDelete(task)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--danger-fg)] hover:bg-[var(--danger-bg)]"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--danger-fg)] hover:bg-[var(--danger-bg)]"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
@@ -571,7 +754,82 @@ export function TasksWorkspace({
         </ul>
       )}
 
-      {/* Safe Delete Dialog for linked tasks (Sec 6.1) */}
+      {/* Quick Edit Modal */}
+      {editingTask && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="quick-edit-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <form
+            onSubmit={saveQuickEdit}
+            className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-xl"
+          >
+            <h2 id="quick-edit-title" className="text-lg font-bold">
+              Quick Edit Task
+            </h2>
+            <div>
+              <label htmlFor="qe-title" className="block text-xs font-medium mb-1">
+                Title
+              </label>
+              <input
+                id="qe-title"
+                required
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="qe-prio" className="block text-xs font-medium mb-1">
+                  Priority
+                </label>
+                <select
+                  id="qe-prio"
+                  value={editPriority}
+                  onChange={(e) => setEditPriority(e.target.value as Priority)}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
+                >
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="qe-due" className="block text-xs font-medium mb-1">
+                  Due Date
+                </label>
+                <input
+                  id="qe-due"
+                  type="datetime-local"
+                  value={editDueLocal}
+                  onChange={(e) => setEditDueLocal(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm min-h-[44px]"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingTask(null)}
+                className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-sm min-h-[40px]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-primary-contrast)] min-h-[40px]"
+              >
+                Save Changes
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Safe Delete Dialog */}
       {deleteDialog && (
         <div
           role="dialog"
@@ -614,4 +872,12 @@ export function TasksWorkspace({
       )}
     </div>
   );
+}
+
+function toLocalInput(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
 }

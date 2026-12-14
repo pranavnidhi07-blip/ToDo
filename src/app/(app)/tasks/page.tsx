@@ -6,7 +6,7 @@ import type { Domain } from "@/types/domain";
 export default async function TasksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ domain?: string; new?: string }>;
+  searchParams: Promise<{ domain?: string; new?: string; q?: string }>;
 }) {
   const { supabase, user } = await requirePageUser("/tasks");
   const sp = await searchParams;
@@ -28,6 +28,7 @@ export default async function TasksPage({
       initialTasks={tasksData.items}
       timezone={(profileRes.data?.timezone as string) ?? "UTC"}
       initialDomainFilter={initialDomain}
+      initialSearchQuery={sp.q ?? ""}
       openComposerInitially={sp.new === "1"}
     />
   );

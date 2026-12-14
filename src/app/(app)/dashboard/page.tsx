@@ -11,7 +11,7 @@ export default async function DashboardPage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("timezone, onboarding_completed_at")
+    .select("display_name, timezone, onboarding_completed_at")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -20,6 +20,7 @@ export default async function DashboardPage() {
   }
 
   const timezone = (profile?.timezone as string) ?? "UTC";
+  const displayName = (profile?.display_name as string) || user.email?.split("@")[0] || "there";
   const [summary, missedRecoveries] = await Promise.all([
     getDashboardSummary(supabase, user.id, timezone),
     listMissedSessionsWithProposals(supabase, user.id),
@@ -29,6 +30,7 @@ export default async function DashboardPage() {
     <DashboardClient
       summary={summary}
       timezone={timezone}
+      displayName={displayName}
       missedRecoveries={missedRecoveries}
     />
   );

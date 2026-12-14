@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function RegisterPage() {
-  const [displayName, setDisplayName] = useState("");
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [gender, setGender] = useState<"male" | "female" | "">("");
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -22,6 +25,14 @@ export default function RegisterPage() {
       setError("Password must be at least 8 characters long.");
       return;
     }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    if (!gender) {
+      setError("Please select Male or Female to continue.");
+      return;
+    }
 
     setLoading(true);
     try {
@@ -33,7 +44,8 @@ export default function RegisterPage() {
         options: {
           emailRedirectTo: `${origin}/auth/callback?next=/onboarding`,
           data: {
-            display_name: displayName.trim(),
+            display_name: fullName.trim(),
+            gender,
           },
         },
       });
@@ -44,12 +56,12 @@ export default function RegisterPage() {
       }
 
       if (data.session) {
-        window.location.href = "/onboarding";
+        window.location.assign("/onboarding");
         return;
       }
 
       setMessage(
-        "Check your email inbox for a verification link to activate your ToDo account."
+        "Account created! Check your email inbox for a verification link to start onboarding."
       );
     } catch {
       setError("Unable to register right now. Please try again.");
@@ -59,8 +71,17 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 shadow-sm space-y-6">
+    <div className="min-h-screen relative overflow-hidden flex items-center justify-center px-4 py-12">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-indigo-500/15 blur-3xl animate-pulse"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-teal-500/15 blur-3xl animate-pulse"
+      />
+
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md p-8 shadow-md space-y-6">
         <div className="space-y-2 text-center">
           <Link href="/" className="inline-flex items-center gap-2 font-bold text-xl">
             <CheckCircle2 className="h-6 w-6 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -90,26 +111,27 @@ export default function RegisterPage() {
           </div>
         )}
 
+        {/* Exact field order per UI/UX Spec 3.1: Full Name, Email Address, Password, Confirm Password, Gender, Create Account */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="reg-name" className="block text-sm font-medium mb-1.5">
-              Display name
+              Full Name
             </label>
             <input
               id="reg-name"
               type="text"
               required
               autoComplete="name"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
-              placeholder="How should we greet you?"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px] transition focus:border-[var(--accent-primary)]"
+              placeholder="Enter your full name"
             />
           </div>
 
           <div>
             <label htmlFor="reg-email" className="block text-sm font-medium mb-1.5">
-              Email address
+              Email Address
             </label>
             <input
               id="reg-email"
@@ -118,32 +140,89 @@ export default function RegisterPage() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px] transition focus:border-[var(--accent-primary)]"
               placeholder="you@example.com"
             />
           </div>
 
           <div>
             <label htmlFor="reg-password" className="block text-sm font-medium mb-1.5">
-              Password (minimum 8 characters)
+              Password
+            </label>
+            <div className="relative">
+              <input
+                id="reg-password"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 pr-11 text-sm min-h-[44px] transition focus:border-[var(--accent-primary)]"
+                placeholder="Minimum 8 characters"
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="reg-confirm" className="block text-sm font-medium mb-1.5">
+              Confirm Password
             </label>
             <input
-              id="reg-password"
-              type="password"
+              id="reg-confirm"
+              type={showPassword ? "text" : "password"}
               required
               minLength={8}
               autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px]"
-              placeholder="Create a strong password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm min-h-[44px] transition focus:border-[var(--accent-primary)]"
+              placeholder="Re-enter your password"
             />
           </div>
+
+          <fieldset>
+            <legend className="block text-sm font-medium mb-1.5">Gender</legend>
+            <div className="grid grid-cols-2 gap-3">
+              {(
+                [
+                  { id: "male", label: "Male" },
+                  { id: "female", label: "Female" },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={gender === option.id}
+                  onClick={() => setGender(option.id)}
+                  className={`rounded-xl border px-4 py-2.5 text-sm font-semibold min-h-[44px] transition ${
+                    gender === option.id
+                      ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-contrast)] shadow-xs"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+              Saved on your profile; visual style profiles remain an independent choice during onboarding.
+            </p>
+          </fieldset>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-primary-contrast)] hover:opacity-95 disabled:opacity-60 transition min-h-[44px]"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-primary-contrast)] hover:opacity-95 active:scale-[0.99] disabled:opacity-60 transition duration-150 min-h-[44px]"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
             <span>{loading ? "Creating account..." : "Create Account"}</span>

@@ -1,6 +1,19 @@
+"use client";
+
 import Link from "next/link";
-import { Calendar, CheckSquare, Clock, Compass, GraduationCap, Plus } from "lucide-react";
+import {
+  Bell,
+  Calendar,
+  CalendarClock,
+  CheckSquare,
+  Clock,
+  Compass,
+  GraduationCap,
+  Plus,
+} from "lucide-react";
+import { MotionCard } from "@/components/motion/MotionCard";
 import { DomainBadge, PriorityBadge } from "@/components/ui/DomainBadges";
+import { AnimatedProgressBar, EmptyState } from "@/components/ui/StateViews";
 import {
   MissedRecoveryPanel,
   type MissedSessionItem,
@@ -60,39 +73,75 @@ function formatLocalTime(iso: string, timezone: string): string {
 export function DashboardClient({
   summary,
   timezone,
+  displayName = "there",
   missedRecoveries = [],
 }: {
   summary: DashboardSummaryData;
   timezone: string;
+  displayName?: string;
   missedRecoveries?: MissedSessionItem[];
 }) {
+  const academicDenom = summary.academic.open_count + summary.academic.completed_count;
+  const academicPct =
+    academicDenom > 0 ? (summary.academic.completed_count / academicDenom) * 100 : 0;
+
+  const generalDenom = summary.general.open_count + summary.general.completed_count;
+  const generalPct =
+    generalDenom > 0 ? (summary.general.completed_count / generalDenom) * 100 : 0;
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Combined daily overview ({timezone}) with Academic &amp; General progress separated.
-          </p>
-        </div>
+      {/* Welcome Area & Quick Actions (Sec 6) */}
+      <MotionCard className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">
+              Welcome back, {displayName}
+            </h1>
+            <p className="text-sm text-[var(--text-muted)]">
+              Daily overview ({timezone}) with Academic &amp; General progress clearly separated.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            href="/tasks?new=1"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-primary-contrast)] shadow-xs hover:opacity-95 min-h-[44px]"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Add Task</span>
-          </Link>
-          <Link
-            href="/calendar?new=1"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-semibold hover:bg-[var(--bg-elevated)] min-h-[44px]"
-          >
-            <Calendar className="h-4 w-4" aria-hidden="true" />
-            <span>Schedule Activity</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/tasks?new=1"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-primary-contrast)] shadow-xs hover:opacity-95 transition min-h-[40px]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Add Task</span>
+            </Link>
+            <Link
+              href="/calendar?new=1"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--bg-elevated)] transition min-h-[40px]"
+            >
+              <Calendar className="h-4 w-4" aria-hidden="true" />
+              <span>Add Study Session</span>
+            </Link>
+            <Link
+              href="/reminders"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--bg-elevated)] transition min-h-[40px]"
+            >
+              <Bell className="h-4 w-4" aria-hidden="true" />
+              <span>Add Reminder</span>
+            </Link>
+            <Link
+              href="/academic"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--bg-elevated)] transition min-h-[40px]"
+            >
+              <GraduationCap className="h-4 w-4" aria-hidden="true" />
+              <span>Add Subject</span>
+            </Link>
+            <Link
+              href="/timetable"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--bg-elevated)] transition min-h-[40px]"
+            >
+              <CalendarClock className="h-4 w-4" aria-hidden="true" />
+              <span>View Timetable</span>
+            </Link>
+          </div>
         </div>
-      </div>
+      </MotionCard>
 
       {/* Today Summary */}
       <section aria-label="Today summary" className="grid gap-4 grid-cols-2 lg:grid-cols-4">
@@ -115,7 +164,7 @@ export function DashboardClient({
 
       {/* Next Activity + Priority Focus */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+        <MotionCard className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold flex items-center gap-2">
               <Clock className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -144,9 +193,9 @@ export function DashboardClient({
               No upcoming scheduled sessions remaining today.
             </p>
           )}
-        </section>
+        </MotionCard>
 
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+        <MotionCard className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold flex items-center gap-2">
               <CheckSquare className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -157,15 +206,19 @@ export function DashboardClient({
             </Link>
           </div>
           {summary.priority_focus.length === 0 ? (
-            <p className="text-sm text-[var(--text-muted)]">
-              No active priority items right now. Add a task to start planning.
-            </p>
+            <EmptyState
+              title="No urgent focus items"
+              description="Add your first task to see smart priority recommendations here."
+              illustration="/illustrations/study.svg"
+              ctaLabel="Add Your First Task"
+              ctaHref="/tasks?new=1"
+            />
           ) : (
             <ul className="space-y-2.5">
               {summary.priority_focus.map(({ task, reason, effectivePriority }) => (
                 <li
                   key={task.id}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-[var(--border-subtle)] p-3"
+                  className="flex items-start justify-between gap-3 rounded-xl border border-[var(--border-subtle)] p-3 hover:-translate-y-0.5 transition duration-150"
                 >
                   <div className="space-y-1 min-w-0">
                     <p className="text-sm font-medium truncate">{task.title}</p>
@@ -179,24 +232,29 @@ export function DashboardClient({
               ))}
             </ul>
           )}
-        </section>
+        </MotionCard>
       </div>
 
-      {/* Strictly Separated Academic and General Panels (Sec 4.2) */}
+      {/* Strictly Separated Academic and General Panels with Animated Progress Bars */}
       <div className="grid gap-6 lg:grid-cols-2">
         <section
           aria-label="Academic panel"
-          className="rounded-2xl border border-[var(--academic-border)] bg-[var(--bg-surface)] p-5 space-y-3"
+          className="rounded-2xl border border-[var(--academic-border)] bg-[var(--bg-surface)] p-5 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold flex items-center gap-2 text-[var(--academic-fg)]">
               <GraduationCap className="h-5 w-5" aria-hidden="true" />
               <span>Academic</span>
             </h2>
-            <Link href="/tasks?domain=academic" className="text-xs font-semibold text-[var(--academic-fg)] hover:underline">
-              Filter Tasks
+            <Link href="/academic" className="text-xs font-semibold text-[var(--academic-fg)] hover:underline">
+              Open Academic
             </Link>
           </div>
+          <AnimatedProgressBar
+            percent={academicPct}
+            colorClass="bg-indigo-500"
+            label={`Academic task completion (${summary.academic.completed_count}/${academicDenom})`}
+          />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
             <MiniStat label="Open" value={summary.academic.open_count} />
             <MiniStat label="Completed" value={summary.academic.completed_count} />
@@ -207,17 +265,22 @@ export function DashboardClient({
 
         <section
           aria-label="General panel"
-          className="rounded-2xl border border-[var(--general-border)] bg-[var(--bg-surface)] p-5 space-y-3"
+          className="rounded-2xl border border-[var(--general-border)] bg-[var(--bg-surface)] p-5 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold flex items-center gap-2 text-[var(--general-fg)]">
               <Compass className="h-5 w-5" aria-hidden="true" />
               <span>General</span>
             </h2>
-            <Link href="/tasks?domain=general" className="text-xs font-semibold text-[var(--general-fg)] hover:underline">
-              Filter Tasks
+            <Link href="/general" className="text-xs font-semibold text-[var(--general-fg)] hover:underline">
+              Open General
             </Link>
           </div>
+          <AnimatedProgressBar
+            percent={generalPct}
+            colorClass="bg-emerald-500"
+            label={`General task completion (${summary.general.completed_count}/${generalDenom})`}
+          />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
             <MiniStat label="Open" value={summary.general.open_count} />
             <MiniStat label="Completed" value={summary.general.completed_count} />
@@ -236,9 +299,13 @@ export function DashboardClient({
           </Link>
         </div>
         {summary.agenda.length === 0 ? (
-          <p className="text-sm text-[var(--text-muted)]">
-            No scheduled events or task sessions for today yet.
-          </p>
+          <EmptyState
+            title="Your agenda is clear today"
+            description="Schedule a lecture, study block, or personal activity to build your day."
+            illustration="/illustrations/routine.svg"
+            ctaLabel="Schedule Activity"
+            ctaHref="/calendar?new=1"
+          />
         ) : (
           <ul className="divide-y divide-[var(--border-subtle)]">
             {summary.agenda.map((entry) => (
@@ -275,7 +342,7 @@ function SummaryCard({
   tone?: "neutral" | "danger";
 }) {
   return (
-    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-1">
+    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-1 hover:-translate-y-0.5 hover:shadow-sm transition duration-150">
       <p className="text-xs font-medium text-[var(--text-muted)]">{label}</p>
       <p
         className={`text-2xl font-bold tracking-tight ${
