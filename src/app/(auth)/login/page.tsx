@@ -2,12 +2,11 @@
 
 import { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextParam = searchParams.get("next");
   const safeNext =
@@ -37,8 +36,7 @@ function LoginForm() {
         return;
       }
 
-      router.push(safeNext);
-      router.refresh();
+      window.location.assign(safeNext);
     } catch {
       setError("Unable to sign in right now. Please try again.");
     } finally {

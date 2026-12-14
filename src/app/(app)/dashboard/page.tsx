@@ -4,6 +4,8 @@ import { getDashboardSummary } from "@/lib/server/dashboard-service";
 import { listMissedSessionsWithProposals } from "@/lib/server/recovery-service";
 import { DashboardClient } from "@/features/dashboard/DashboardClient";
 
+export const dynamic = "force-dynamic";
+
 export default async function DashboardPage() {
   const { supabase, user } = await requirePageUser("/dashboard");
 

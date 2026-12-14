@@ -11,15 +11,43 @@ export default async function AuthenticatedAppLayout({
 }) {
   const { supabase, user } = await requirePageUser("/dashboard");
 
-  const [profileRes, prefRes, isAdmin] = await Promise.all([
-    supabase.from("profiles").select("display_name, timezone, onboarding_completed_at").eq("id", user.id).maybeSingle(),
-    supabase.from("user_preferences").select("display_mode, visual_profile").eq("user_id", user.id).maybeSingle(),
-    checkIsAdmin(user.id),
-  ]);
+  let displayMode: DisplayMode = "day";
+  let visualProfile: VisualProfile = "neutral";
+  let displayName = user.email || "User";
+  let isAdmin = false;
 
-  const displayMode = (prefRes.data?.display_mode as DisplayMode | undefined) ?? "day";
-  const visualProfile = (prefRes.data?.visual_profile as VisualProfile | undefined) ?? "neutral";
-  const displayName = (profileRes.data?.display_name as string | undefined) || user.email || "User";
+  try {
+    const [profileRes, prefRes, adminFlag] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("display_name, timezone, onboarding_completed_at")
+        .eq("id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("user_preferences")
+        .select("display_mode, visual_profile")
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      checkIsAdmin(user.id),
+    ]);
+
+    if (prefRes.data?.display_mode === "day" || prefRes.data?.display_mode === "night") {
+      displayMode = prefRes.data.display_mode;
+    }
+    if (
+      prefRes.data?.visual_profile === "feminine" ||
+      prefRes.data?.visual_profile === "masculine" ||
+      prefRes.data?.visual_profile === "neutral"
+    ) {
+      visualProfile = prefRes.data.visual_profile;
+    }
+    if (profileRes.data?.display_name) {
+      displayName = String(profileRes.data.display_name);
+    }
+    isAdmin = adminFlag;
+  } catch (err) {
+    console.error("AuthenticatedAppLayout data load fallback:", err instanceof Error ? err.message : "unknown");
+  }
 
   return (
     <AppShell

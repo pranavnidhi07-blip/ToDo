@@ -13,13 +13,17 @@ export async function listMissedSessionsWithProposals(
   const nowIso = now.toISOString();
 
   // Promote elapsed scheduled task/study sessions to 'missed' without moving or deleting them (Sec 5.10, AC-08)
-  await supabase
+  const { error: promoteErr } = await supabase
     .from("schedule_entries")
     .update({ status: "missed" })
     .eq("user_id", userId)
     .eq("status", "scheduled")
     .in("kind", ["task_session", "study", "practice", "revision", "mock_test"])
     .lt("ends_at", nowIso);
+
+  if (promoteErr) {
+    console.error("listMissedSessionsWithProposals promote error:", promoteErr.code, promoteErr.message);
+  }
 
   const [missedRes, upcomingRes] = await Promise.all([
     supabase
@@ -37,8 +41,13 @@ export async function listMissedSessionsWithProposals(
       .gte("ends_at", nowIso),
   ]);
 
-  if (missedRes.error) throw missedRes.error;
-  if (upcomingRes.error) throw upcomingRes.error;
+  if (missedRes.error) {
+    console.error("listMissedSessionsWithProposals missed query error:", missedRes.error.code, missedRes.error.message);
+    return [];
+  }
+  if (upcomingRes.error) {
+    console.error("listMissedSessionsWithProposals upcoming query error:", upcomingRes.error.code, upcomingRes.error.message);
+  }
 
   const missed = (missedRes.data ?? []) as ScheduleEntryRecord[];
   const fixed = (upcomingRes.data ?? []) as Array<

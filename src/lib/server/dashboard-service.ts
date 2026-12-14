@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DateTime } from "luxon";
 import {
   getEffectivePriority,
   isTaskOverdue,
@@ -7,32 +8,14 @@ import {
 } from "@/types/domain";
 
 function getUtcBoundsForLocalToday(timezone: string, now: Date) {
-  try {
-    const formatter = new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
-    const localDate = formatter.format(now); // YYYY-MM-DD
-    const dayStartGuess = new Date(`${localDate}T00:00:00Z`);
-    // Compute offset at dayStartGuess in user's timezone
-    const tzDate = new Date(
-      dayStartGuess.toLocaleString("en-US", { timeZone: timezone })
-    );
-    const utcDate = new Date(
-      dayStartGuess.toLocaleString("en-US", { timeZone: "UTC" })
-    );
-    const offsetMs = tzDate.getTime() - utcDate.getTime();
-    const startUtc = new Date(dayStartGuess.getTime() - offsetMs);
-    const endUtc = new Date(startUtc.getTime() + 24 * 60 * 60 * 1000);
-    return { startIso: startUtc.toISOString(), endIso: endUtc.toISOString() };
-  } catch {
-    const start = new Date(now);
-    start.setUTCHours(0, 0, 0, 0);
-    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-    return { startIso: start.toISOString(), endIso: end.toISOString() };
-  }
+  const dt = DateTime.fromJSDate(now, { zone: timezone || "UTC" });
+  const safeDt = dt.isValid ? dt : DateTime.fromJSDate(now, { zone: "UTC" });
+  const startUtc = safeDt.startOf("day").toUTC().toISO();
+  const endUtc = safeDt.endOf("day").toUTC().toISO();
+  return {
+    startIso: startUtc ?? now.toISOString(),
+    endIso: endUtc ?? now.toISOString(),
+  };
 }
 
 export async function getDashboardSummary(
@@ -57,12 +40,16 @@ export async function getDashboardSummary(
       .eq("user_id", userId)
       .lt("starts_at", endIso)
       .gt("ends_at", startIso)
-      .not("status", "in", "(cancelled,archived)")
+      .in("status", ["scheduled", "in_progress", "completed", "missed", "skipped"])
       .order("starts_at", { ascending: true }),
   ]);
 
-  if (tasksRes.error) throw tasksRes.error;
-  if (entriesRes.error) throw entriesRes.error;
+  if (tasksRes.error) {
+    console.error("getDashboardSummary tasks query failed:", tasksRes.error.code, tasksRes.error.message);
+  }
+  if (entriesRes.error) {
+    console.error("getDashboardSummary schedule_entries query failed:", entriesRes.error.code, entriesRes.error.message);
+  }
 
   const tasks = (tasksRes.data ?? []) as TaskRecord[];
   const todayEntries = (entriesRes.data ?? []) as ScheduleEntryRecord[];
